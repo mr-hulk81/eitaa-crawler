@@ -1,0 +1,7 @@
+node_modules/
+.session/
+output/
+*.log
+.env
+.env.*
+!.env.example

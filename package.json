@@ -1,0 +1,12 @@
+{
+  "name": "eitaa-personal-photo-archive",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/cli.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": { "playwright": "1.66.1" }
+}

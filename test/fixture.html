@@ -1,0 +1,85 @@
+<!doctype html><meta charset="utf-8">
+<style>
+#column-left { width:260px; position:absolute; left:0; top:0; }
+.sidebar-scroll { height:130px; overflow-y:auto; }
+.chatlist { padding:0; margin:0; } .chatlist-chat { display:block; height:45px; }
+.chat { position:absolute; left:300px; top:10px; width:600px; }
+.bubbles > .scrollable { height:240px; overflow-y:auto; }
+.bubble { height:160px; } img { width:70px; height:70px; } .album-item { display:inline-block; }
+.media-viewer-whole { position:fixed; inset:0; background:#fff; z-index:5; }
+.media-viewer-buttons { display:flex; gap:30px; } .media-viewer-buttons button { padding:20px; }
+.media-container { position:relative; display:inline-block; width:70px; height:70px; }
+.media-container-aspecter { width:70px; height:70px; }
+.preloader-container { position:absolute; inset:0; z-index:2; background:#ddd; cursor:pointer; }
+</style>
+<div id="column-left">
+  <div class="sidebar-header"><button class="btn-menu-toggle">Menu</button></div>
+  <div class="btn-menu-item" hidden><span data-icon="archive">Archive</span></div>
+  <div class="sidebar-scroll"><ul class="chatlist"></ul></div>
+</div>
+<div class="chat"><div class="topbar"></div><div class="bubbles"><div class="scrollable"><div class="bubbles-inner"></div></div></div></div>
+<script>
+const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
+const picture = `<div class="attachment media-container"><div class="media-container-aspecter"><img class="thumbnail media-photo" src="data:image/png;base64,${png}"></div><div class="preloader-container is-visible manual">Load photo</div></div>`;
+const canvasPicture = picture.replace(/<img[^>]+>/, '<canvas class="canvas-thumbnail thumbnail media-photo" width="70" height="70"></canvas>');
+const list = document.querySelector('.chatlist');
+list.innerHTML = Array.from({length:8}, (_, i) => `<a class="chatlist-chat" data-peer-id="${i+1}" href="#${i+1}"><span class="user-title">کاربر ${i+1}</span></a>`).join('')
+  + '<a class="chatlist-chat" data-peer-id="-9"><span class="user-title">گروه</span></a>'
+  + '<a class="chatlist-chat" data-peer-id="9"><span data-icon="saved"></span><span class="user-title">Saved</span></a>';
+document.querySelector('.btn-menu-toggle').onclick = () => document.querySelector('.btn-menu-item').hidden = false;
+document.querySelector('.btn-menu-item').onclick = () => {
+  document.querySelector('.btn-menu-item').hidden = true;
+  document.querySelector('.sidebar-scroll').id = 'chats-archived-container';
+  list.innerHTML = '<a class="chatlist-chat" data-peer-id="10"><span class="user-title">آرشیوی</span></a>';
+};
+const inner = document.querySelector('.bubbles-inner'), scroll = inner.parentElement;
+let older = false, started = false, downloads = 0, previewClicks = 0, photoLoads = 0;
+function render() {
+  older = false; started = false;
+  document.querySelector('.topbar').innerHTML = `<span data-peer-id="${location.hash.slice(1)}">کاربر</span>`;
+  inner.innerHTML = `<div class="bubble photo is-in" data-mid="200"><div class="bubble-content"><div class="album-item" data-mid="200">${canvasPicture}${picture}</div><div class="album-item" data-mid="201">${picture}</div><div class="album-item" data-mid="202">${picture}<video></video></div><div class="message">شرح آلبوم</div></div></div>
+    <div class="bubble photo is-in" data-mid="300"><div class="bubble-content">${canvasPicture}<div class="reply">${picture}</div><div class="message">عکس جدید</div></div></div>
+    <div class="bubble photo is-out" data-mid="400"><div class="bubble-content">${picture}</div></div>
+    <div class="bubble photo is-in webpage" data-mid="500"><div class="bubble-content">${picture}</div></div>`;
+  scroll.scrollTop = scroll.scrollHeight;
+  setTimeout(() => started = true, 10);
+}
+window.onhashchange = render;
+scroll.addEventListener('scroll', () => {
+  if (!started || older || scroll.scrollTop > 1) return;
+  older = true;
+  setTimeout(() => {
+    const height = scroll.scrollHeight;
+    inner.insertAdjacentHTML('afterbegin', `<div class="bubble photo is-in" data-mid="100"><div class="bubble-content">${picture}<div class="message">عکس قدیمی</div></div></div>`);
+    scroll.scrollTop = scroll.scrollHeight - height;
+  }, 20);
+});
+document.addEventListener('click', event => {
+  if (event.target.closest('.preloader-container.manual')) {
+    const overlay = event.target.closest('.preloader-container');
+    const container = overlay.parentElement;
+    photoLoads++;
+    overlay.classList.remove('manual');
+    setTimeout(() => {
+      const canvas = container.querySelector('canvas');
+      if (canvas) {
+        const full = new Image(); full.className = 'media-photo'; full.src = 'data:image/png;base64,' + png;
+        canvas.replaceWith(full);
+      } else container.querySelector('img').classList.remove('thumbnail');
+      overlay.remove();
+    }, 30);
+    return;
+  }
+  if (!event.target.matches('img.media-photo')) return;
+  if (event.target.closest('.reply')) { previewClicks++; return; }
+  const viewer = document.createElement('div'); viewer.className = 'media-viewer-whole';
+  // The actual viewer content and its toolbar are siblings, not nested.
+  viewer.innerHTML = '<div class="media-viewer"></div><div class="media-viewer-buttons"><button><span data-icon="download" class="tgico button-icon">Download</span></button><button><span data-icon="close" class="tgico button-icon">Close</span></button></div>';
+  document.body.append(viewer);
+  viewer.querySelector('[data-icon="download"]').parentElement.onclick = () => {
+    downloads++;
+    const a = document.createElement('a'); a.href = 'data:image/png;base64,' + png; a.download = 'original.png'; a.click();
+  };
+  viewer.querySelector('[data-icon="close"]').parentElement.onclick = () => viewer.remove();
+});
+</script>
