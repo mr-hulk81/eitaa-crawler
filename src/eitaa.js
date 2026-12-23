@@ -11,9 +11,10 @@ export const selectors = {
 };
 
 export class EitaaUI {
-  constructor(page, overrides = {}, { delay = 1200, timeout = 60000, shouldStop = () => false } = {}) {
+  constructor(page, overrides = {}, { delay = 1200, timeout = 60000, shouldStop = () => false, onDiscover = () => {} } = {}) {
     this.page = page; this.s = { ...selectors, ...overrides }; this.delay = delay; this.timeout = timeout;
     this.shouldStop = shouldStop;
+    this.onDiscover = onDiscover;
   }
   async pause() { await this.page.waitForTimeout(this.delay); }
   async sidebar(action) {
@@ -49,6 +50,7 @@ export class EitaaUI {
       if (this.shouldStop()) return { peers: [...peers.values()], boundaryStable: false, passes: pass };
       const batch = await this.sidebar('next');
       for (const peer of batch.items) peers.set(peer.id, peer);
+      this.onDiscover({ count: peers.size, passes: pass + 1 });
       const next = `${peers.size}:${batch.position}:${batch.height}`;
       stable = batch.end && next === signature ? stable + 1 : 0;
       signature = next;
@@ -59,8 +61,10 @@ export class EitaaUI {
   }
   async openArchive() {
     // Archive is reached through the same menu a person uses.
-    const menus = this.page.locator('#column-left .sidebar-header .btn-menu-toggle:visible');
+    const menus = this.page.locator('#column-left .sidebar-header .btn-menu-toggle:visible, #folders-sidebar .sidebar-tools-button:visible');
     for (let i = 0; i < await menus.count(); i++) {
+      try { await menus.nth(i).click({ trial: true, timeout: 600 }); }
+      catch { continue; } // A collapsed sidebar can retain an obscured duplicate menu.
       await menus.nth(i).click();
       const archive = this.page.locator('.btn-menu-item:visible').filter({ has: this.page.locator('[data-icon="archive"], .tgico-archive') });
       if (await archive.count()) {
@@ -173,7 +177,7 @@ export class EitaaUI {
   }
 }
 
-export async function exportPeer(ui, archive, peer, { maxPasses = 10000, stablePasses = 6, log = console.log, shouldStop = () => false } = {}) {
+export async function exportPeer(ui, archive, peer, { maxPasses = 10000, stablePasses = 6, log = console.log, shouldStop = () => false, onProgress = () => {} } = {}) {
   await ui.openPeer(peer);
   const result = { peerId: peer.id, name: peer.name, saved: 0, skipped: 0, failures: [], boundaryStable: false, passes: 0 };
   const visited = new Set(); let stable = 0; let signature = '';
@@ -185,7 +189,7 @@ export async function exportPeer(ui, archive, peer, { maxPasses = 10000, stableP
       const key = `${peer.id}:${photo.mid}:${photo.slot}`;
       if (visited.has(key)) continue;
       visited.add(key);
-      if (await archive.has(key)) { result.skipped++; continue; }
+      if (await archive.has(key)) { result.skipped++; await onProgress(result); continue; }
       let saved = false;
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
@@ -197,11 +201,14 @@ export async function exportPeer(ui, archive, peer, { maxPasses = 10000, stableP
         }
       }
       if (!saved) log(`دانلود ناموفق: ${peer.name} / ${photo.mid}`);
+      await onProgress(result);
     }
+    if (shouldStop()) break;
     const step = await ui.historyStep();
     const next = `${step.mids}:${visited.size}`;
     stable = step.atTop && next === signature ? stable + 1 : 0;
     signature = next; result.passes = pass + 1;
+    await onProgress(result);
     if (stable >= stablePasses) { result.boundaryStable = true; break; }
     await ui.pause();
   }

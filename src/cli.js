@@ -5,6 +5,7 @@ import { mkdir, chmod, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Archive } from './storage.js';
 import { EitaaUI, exportPeer } from './eitaa.js';
+import { acquireLock } from './runner.js';
 
 const { values } = parseArgs({ options: {
   output: { type: 'string', default: 'output' }, profile: { type: 'string', default: '.session' },
@@ -28,7 +29,9 @@ process.on('SIGINT', () => { interrupted = true; console.log('\nتوقف پس ا
 const report = { startedAt: new Date().toISOString(), source: 'https://web.eitaa.com/',
   archive: 'not-scanned', discovery: [], chats: [], errors: [], interrupted: false };
 let archive;
+let release;
 try {
+  release = await acquireLock(path.resolve(values.output));
   archive = await new Archive(values.output).open();
   const profile = path.resolve(values.profile);
   await mkdir(profile, { recursive: true, mode: 0o700 }); await chmod(profile, 0o700);
@@ -90,6 +93,7 @@ try {
     || report.discovery.some(list => !list.boundaryStable) || report.chats.some(chat => !chat.boundaryStable || chat.failures.length > 0);
   if (archive) await archive.json('report.json', report);
   await context?.close(); prompt.close();
+  if (release) await release();
   if (report.needsReview) process.exitCode = 1;
   console.log(`${report.saved} عکس جدید ذخیره شد. گزارش: ${path.resolve(values.output, 'report.json')}`);
   console.log(report.needsReview ? 'بررسی ناقص یا دارای خطا است؛ report.json را ببینید.' : 'پیمایش تا مرز تاریخچهٔ بارگذاری‌شده انجام شد؛ جزئیات در report.json است.');
